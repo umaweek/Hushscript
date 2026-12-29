@@ -1,0 +1,46 @@
+name: Build Hushscript
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unzip project
+        run: unzip -q Hushscript.zip
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+
+      - name: Download speech model
+        working-directory: Hushscript
+        run: |
+          curl -fL --retry 3 -o model.zip https://alphacephei.com/vosk/models/vosk-model-en-us-0.22-lgraph.zip
+          unzip -q model.zip
+          mkdir -p app/src/main/assets
+          mv vosk-model-en-us-0.22-lgraph app/src/main/assets/model-en-us
+          echo "lgraph-0.22" > app/src/main/assets/model-en-us/uuid
+
+      - name: Build APK
+        working-directory: Hushscript
+        run: gradle assembleDebug
+
+      - name: Publish download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp Hushscript/app/build/outputs/apk/debug/app-debug.apk Hushscript.apk
+          gh release create "build-${{ github.run_number }}" Hushscript.apk --title "Hushscript ${{ github.run_number }}" --notes "Tap Hushscript.apk to download."
